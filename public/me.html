@@ -4,11 +4,10 @@
   <link rel="stylesheet" href="style.css"/>
   <script type="module">
 
-    if (!sessionStorage.getItem('at')) {
-    window.location.replace('index.html'); // or goto('index.html') if you import it
-    }
+    import { api, $, setText, goto, getAT,setAT } from './app.js';
+    if (!getAT()) { goto('index.html'); }
     
-    import { api, $, setText, goto , logout } from './app.js';
+    
     async function loadMe() {
       try {
         const me = await api('/api/me');
@@ -26,6 +25,14 @@
     }
     window.addEventListener('DOMContentLoaded', () => {
       loadMe();
+
+      // logout
+    document.getElementById('logout').addEventListener('click', async () => {
+      try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
+      setAT(null);
+      sessionStorage.removeItem('flowId');
+      goto('index.html');
+    });
 
       $('start').addEventListener('click', async () => {
         setText('mfaOut','Requesting QR…');
@@ -57,8 +64,6 @@
           setText('mfaOut','❌ ' + e.message, false);
         }
       });
-
-      $('logout').addEventListener('click', () => { logout(); goto('index.html'); });
 
       /*
       $('logout').addEventListener('click', async () => {
