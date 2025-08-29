@@ -3,7 +3,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <link rel="stylesheet" href="style.css"/>
   <script type="module">
-    import { api, $, setText, goto } from './app.js';
+
+    if (!sessionStorage.getItem('at')) {
+    window.location.replace('index.html'); // or goto('index.html') if you import it
+    }
+    
+    import { api, $, setText, goto , logout } from './app.js';
     async function loadMe() {
       try {
         const me = await api('/api/me');
@@ -53,10 +58,14 @@
         }
       });
 
+      $('logout').addEventListener('click', () => { logout(); goto('index.html'); });
+
+      /*
       $('logout').addEventListener('click', async () => {
         try { await api('/api/auth/logout', { method:'POST' }); } catch {}
         goto('index.html');
       });
+      */
     });
   </script>
 </head><body>
