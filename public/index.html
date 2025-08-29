@@ -1,0 +1,38 @@
+<!doctype html><html><head>
+  <meta charset="utf-8"/><title>AUthx — Login</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="style.css"/>
+  <script type="module">
+    import { api, $, setText, goto, setFlowId } from './app.js';
+    window.addEventListener('DOMContentLoaded', () => {
+      $('f').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        setText('out', 'Requesting flowId…');
+        try {
+          const { flowId } = await api('/api/auth/identify', {
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ username: $('u').value.trim() })
+          });
+          setFlowId(flowId);
+          goto('password.html'); // go to password + TOTP page
+        } catch (err) {
+          setText('out', '❌ ' + err.message);
+        }
+      });
+    });
+  </script>
+</head><body>
+<header><div>AUthx</div><div><a href="register.html">Register</a></div></header>
+<main>
+  <section class="card">
+    <h2>Login — Step 1 (Username)</h2>
+    <form id="f">
+      <label class="row"><span>Username</span><input id="u" required minlength="3" placeholder="yourname"/></label>
+      <button class="primary" type="submit">Next</button>
+      <div id="out" class="muted" style="margin-top:8px;"></div>
+    </form>
+    <p class="muted">Or <a href="register.html">create an account</a>.</p>
+  </section>
+</main>
+</body></html>

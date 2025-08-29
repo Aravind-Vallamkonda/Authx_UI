@@ -1,0 +1,89 @@
+<!doctype html><html><head>
+  <meta charset="utf-8"/><title>AUthx — Me</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="style.css"/>
+  <script type="module">
+    import { api, $, setText, goto } from './app.js';
+    async function loadMe() {
+      try {
+        const me = await api('/api/me');
+        $('me').textContent = JSON.stringify(me,null,2);
+        if (me.mfaEnabled) {
+          $('mfaOff').style.display = 'none';
+          $('mfaOn').style.display = 'block';
+        } else {
+          $('mfaOff').style.display = 'block';
+          $('mfaOn').style.display = 'none';
+        }
+      } catch {
+        $('me').textContent = 'Not authenticated.';
+      }
+    }
+    window.addEventListener('DOMContentLoaded', () => {
+      loadMe();
+
+      $('start').addEventListener('click', async () => {
+        setText('mfaOut','Requesting QR…');
+        $('qrWrap').style.display = 'none';
+        try {
+          const data = await api('/api/mfa/setup/start', { method: 'POST' });
+          const otpauth = data.otpauth || data.optAuth || '';
+          $('qr').src = data.qrDataUri;
+          $('uri').textContent = otpauth;
+          $('qrWrap').style.display = 'block';
+          setText('mfaOut','Scan the QR in your Authenticator app', true);
+        } catch (e) {
+          setText('mfaOut','❌ ' + e.message, false);
+        }
+      });
+
+      $('confirm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        setText('mfaOut','Verifying…');
+        try {
+          await api('/api/mfa/setup/confirm', {
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ code: $('code').value.trim() })
+          });
+          setText('mfaOut','✅ MFA enabled', true);
+          loadMe();
+        } catch (e) {
+          setText('mfaOut','❌ ' + e.message, false);
+        }
+      });
+
+      $('logout').addEventListener('click', async () => {
+        try { await api('/api/auth/logout', { method:'POST' }); } catch {}
+        goto('index.html');
+      });
+    });
+  </script>
+</head><body>
+<header><div>AUthx</div><div><button id="logout">Logout</button></div></header>
+<main>
+  <section class="card">
+    <h2>Me</h2>
+    <pre id="me" class="muted" style="min-height:100px;"></pre>
+  </section>
+
+  <section id="mfaOn" class="card" style="display:none;">
+    <h2>MFA</h2>
+    <p class="ok">MFA is enabled ✅</p>
+  </section>
+
+  <section id="mfaOff" class="card" style="display:none;">
+    <h2>Enable MFA</h2>
+    <div><button id="start" class="primary">Start setup (get QR)</button> <span id="mfaOut" class="muted"></span></div>
+    <div id="qrWrap" style="display:none; margin-top:12px;">
+      <div class="qr"><img id="qr" alt="Scan QR"/></div>
+      <p class="muted">If you can’t scan, use this URI:</p>
+      <pre id="uri"></pre>
+    </div>
+    <form id="confirm" style="margin-top:8px;">
+      <label class="row"><span>Enter 6-digit code</span><input id="code" maxlength="6" inputmode="numeric" pattern="\d{6}"/></label>
+      <button class="primary" type="submit">Confirm & Enable</button>
+    </form>
+  </section>
+</main>
+</body></html>
