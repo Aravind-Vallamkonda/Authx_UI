@@ -1,3 +1,4 @@
+<!--
 <!doctype html><html><head>
   <meta charset="utf-8"/><title>AUthx — Register</title>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -30,6 +31,66 @@
     <form id="f">
       <label class="row"><span>Username</span><input id="u" required minlength="3" /></label>
       <label class="row"><span>Password</span><input id="p" type="password" required minlength="8" /></label>
+      <button class="primary" type="submit">Create account</button>
+      <div id="out" class="muted" style="margin-top:8px;"></div>
+    </form>
+  </section>
+</main>
+</body></html>
+
+-->
+<!doctype html><html><head>
+  <meta charset="utf-8"/><title>AUthx — Register</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="style.css"/>
+  <!-- reCAPTCHA v2 visible checkbox -->
+  <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+  <script type="module">
+    import { api, $, setText, goto } from './app.js';
+    window.addEventListener('DOMContentLoaded', () => {
+      $('f').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        setText('out','Registering…');
+
+        // Ensure the visible checkbox is completed
+        const captchaResponse = window.grecaptcha ? window.grecaptcha.getResponse() : '';
+        if (!captchaResponse) {
+          setText('out','❌ Please complete the reCAPTCHA.', false);
+          return;
+        }
+
+        try {
+          await api('/api/auth/register', {
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({
+              username: $('u').value.trim(),
+              password: $('p').value,
+              recaptchaToken: captchaResponse   // <-- send token
+            })
+          });
+          setText('out','✅ Account created', true);
+          setTimeout(() => goto('index.html'), 700);
+        } catch (err) {
+          setText('out','❌ ' + (err.message || 'Registration failed'), false);
+        }
+      });
+    });
+  </script>
+</head><body>
+<header><div>AUthx</div><div><a href="index.html">Back to login</a></div></header>
+<main>
+  <section class="card">
+    <h2>Register</h2>
+    <form id="f">
+      <label class="row"><span>Username</span><input id="u" required minlength="3" /></label>
+      <label class="row"><span>Password</span><input id="p" type="password" required minlength="8" /></label>
+
+      <!-- Visible reCAPTCHA checkbox --> 
+      <!--<div class="g-recaptcha" data-sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"></div>-->
+
+      <div class="g-recaptcha" data-sitekey="6Lf_LrsrAAAAANAy39MXbfleJYOfgPpJbT7m7177"></div>
+
       <button class="primary" type="submit">Create account</button>
       <div id="out" class="muted" style="margin-top:8px;"></div>
     </form>
