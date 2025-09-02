@@ -9,12 +9,13 @@
         e.preventDefault();
         setText('out', 'Requesting flowId…');
         try {
-          const { flowId } = await api('/api/auth/identify', {
+          const { flowId,needTotp } = await api('/api/auth/identify', {
             method:'POST',
             headers:{'Content-Type':'application/json'},
             body: JSON.stringify({ username: $('u').value.trim() })
           });
           setFlowId(flowId);
+          sessionStorage.setItem('needTotp', JSON.stringify(!!needTotp));
           goto('password.html'); // go to password + TOTP page
         } catch (err) {
           setText('out', '❌ ' + err.message);

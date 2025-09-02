@@ -8,6 +8,8 @@ export async function api(path, options = {}) {
   const at = getAT();
   if (at && !path.startsWith('/api/auth/')) headers.set('Authorization', 'Bearer ' + at);
 
+  if (at && path.startsWith('/api/auth/logout')) headers.set('Authorization', 'Bearer ' + at);
+
   let res = await fetch(path, { ...options, headers, credentials: 'include' });
   if (res.status === 401 && !path.startsWith('/api/auth/')) {
     // try refresh

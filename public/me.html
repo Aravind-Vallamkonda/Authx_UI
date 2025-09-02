@@ -3,37 +3,104 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <link rel="stylesheet" href="style.css"/>
   <script type="module">
+    import { api, $, setText, goto, getAT, setAT } from './app.js';
 
-    import { api, $, setText, goto, getAT,setAT } from './app.js';
     if (!getAT()) { goto('index.html'); }
-    
-    
+
+    const fmt = (iso) => iso ? new Date(iso).toLocaleString() : '-';
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
     async function loadMe() {
       try {
         const me = await api('/api/me');
-        $('me').textContent = JSON.stringify(me,null,2);
-        if (me.mfaEnabled) {
-          $('mfaOff').style.display = 'none';
-          $('mfaOn').style.display = 'block';
+        $('welcome').textContent = `Welcome, ${me.username}`;
+        $('mfaStatus').textContent = `MFA Enabled: ${me.mfaEnabled ? 'Yes' : 'No'}`;
+
+        const tbody = $('devicesBody');
+        tbody.innerHTML = '';
+
+        if (Array.isArray(me.trustedDevices) && me.trustedDevices.length) {
+          me.trustedDevices.forEach(dev => {
+            const tr = document.createElement('tr');
+            const disabled = dev.current ? 'disabled title="This device (cannot select)"' : '';
+            const badge = dev.current ? ' <span class="badge" style="padding:2px 6px;border:1px solid #555;border-radius:9999px;font-size:11px;color:#9aa4b2;">This device</span>' : '';
+            tr.innerHTML = `
+              <td style="text-align:center;"><input type="checkbox" class="devChk" data-id="${dev.id}" ${disabled}></td>
+              <td>${esc(dev.label)}${badge}</td>
+              <td>${fmt(dev.createdAt)}</td>
+              <td>${fmt(dev.expiresAt)}</td>
+              <td>${fmt(dev.lastUsedAt)}</td>
+            `;
+            tbody.appendChild(tr);
+          });
         } else {
-          $('mfaOff').style.display = 'block';
-          $('mfaOn').style.display = 'none';
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td colspan="5" class="muted" style="text-align:center;padding:12px;">No trusted devices.</td>`;
+          tbody.appendChild(tr);
         }
-      } catch {
-        $('me').textContent = 'Not authenticated.';
+
+        // Toggle MFA sections
+        $('mfaOff').style.display = me.mfaEnabled ? 'none' : 'block';
+        $('mfaOn').style.display  = me.mfaEnabled ? 'block' : 'none';
+      } catch (e) {
+        $('welcome').textContent = '';
+        $('mfaStatus').textContent = '';
+        $('devicesBody').innerHTML = '';
+        setText('me', 'Not authenticated.');
+        console.error(e);
       }
     }
+
+    function selectedDeviceIds() {
+      return Array.from(document.querySelectorAll('.devChk:checked'))
+        .map(cb => Number(cb.dataset.id))
+        .filter(n => Number.isFinite(n));
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
+      // Logout from all devices
+      $('logoutAll').addEventListener('click', async () => {
+        if (!confirm('Are you sure you want to logout from all devices?')) return;
+        try {
+          await api('/api/auth/logout?scope=all&removeTrust=true', { method: 'POST' });
+        } catch {}
+        console.log('User logged out from all devices');
+        setAT(null);
+        sessionStorage.removeItem('flowId');
+        goto('index.html');
+      });
+      // Delete selected devices button logic
+      $('deleteDevices').addEventListener('click', async () => {
+        const ids = selectedDeviceIds();
+        if (!ids.length) {
+          alert('Please select at least one device to delete.');
+          return;
+        }
+        try {
+          await api('/api/mfa/trusted/revoke', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids })
+          });
+          loadMe();
+        } catch (e) {
+          alert('Failed to delete devices: ' + (e.body || e.message || 'Unknown error'));
+        }
+      });
       loadMe();
 
-      // logout
-    document.getElementById('logout').addEventListener('click', async () => {
-      try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
-      setAT(null);
-      sessionStorage.removeItem('flowId');
-      goto('index.html');
-    });
+      // Logout
+      $('logout').addEventListener('click', async () => {
+        try {
+          await api('/api/auth/logout?scope=current&removeTrust=true', { method: 'POST' });
+        } catch {}
+        console.log('User logged out');
+        setAT(null);
+        sessionStorage.removeItem('flowId');
+        goto('index.html');
+      });
 
+      // MFA setup
       $('start').addEventListener('click', async () => {
         setText('mfaOut','Requesting QR…');
         $('qrWrap').style.display = 'none';
@@ -45,7 +112,7 @@
           $('qrWrap').style.display = 'block';
           setText('mfaOut','Scan the QR in your Authenticator app', true);
         } catch (e) {
-          setText('mfaOut','❌ ' + e.message, false);
+          setText('mfaOut','❌ ' + (e.message || 'Failed to get QR'), false);
         }
       });
 
@@ -65,20 +132,51 @@
         }
       });
 
-      /*
-      $('logout').addEventListener('click', async () => {
-        try { await api('/api/auth/logout', { method:'POST' }); } catch {}
-        goto('index.html');
+      // Delete All Devices button logic
+      $('deleteAllDevices').addEventListener('click', async () => {
+        if (!confirm('Are you sure you want to delete all trusted devices?')) return;
+        try {
+          await api('/api/mfa/trusted/revoke', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ all: true })
+          });
+          loadMe();
+        } catch (e) {
+          alert('Failed to delete all devices: ' + (e.body || e.message || 'Unknown error'));
+        }
       });
-      */
     });
   </script>
 </head><body>
-<header><div>AUthx</div><div><button id="logout">Logout</button></div></header>
+<header><div>AUthx</div><div style="display:flex; gap:8px;"><button id="logout">Logout</button><button id="logoutAll" style="background:#d32f2f; color:#fff; border:none; padding:8px 16px; border-radius:4px; cursor:pointer; font-weight:bold;">Logout from all</button></div></header>
 <main>
   <section class="card">
-    <h2>Me</h2>
-    <pre id="me" class="muted" style="min-height:100px;"></pre>
+    <div id="welcome" style="font-size:1.2em; font-weight:bold; margin-bottom:8px;"></div>
+    <div id="mfaStatus" style="margin-bottom:8px;"></div>
+
+    <div style="display:flex; align-items:center; justify-content:space-between;">
+      <h3 style="margin:0;">Trusted Devices</h3>
+      <div style="display:flex; gap:8px; margin-left:auto;">
+        <button id="deleteDevices" class="danger" style="background:#d32f2f; color:#fff; border:none; padding:8px 16px; border-radius:4px; cursor:pointer; font-weight:bold;">Delete</button>
+        <button id="deleteAllDevices" class="danger" style="background:#b71c1c; color:#fff; border:none; padding:8px 16px; border-radius:4px; cursor:pointer; font-weight:bold;">Delete All</button>
+      </div>
+    </div>
+
+    <table style="width:100%; border-collapse:collapse; border:2px solid #444; background:#222; color:#fff; box-shadow:0 2px 8px #0002; margin-top:8px;">
+      <thead>
+        <tr style="background:#333;">
+          <th style="border:1px solid #444; padding:8px; text-align:center;">Select</th>
+          <th style="border:1px solid #444; padding:8px;">Label</th>
+          <th style="border:1px solid #444; padding:8px;">Created At</th>
+          <th style="border:1px solid #444; padding:8px;">Expires At</th>
+          <th style="border:1px solid #444; padding:8px;">Last Used At</th>
+        </tr>
+      </thead>
+      <tbody id="devicesBody"></tbody>
+    </table>
+
+    <pre id="me" class="muted" style="display:none;"></pre>
   </section>
 
   <section id="mfaOn" class="card" style="display:none;">
